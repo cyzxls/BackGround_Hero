@@ -1,93 +1,105 @@
 using System;
-using System.Collections.Generic;
 using UnityEngine;
 
 namespace TypingHero
 {
     [DisallowMultipleComponent]
+    [RequireComponent(typeof(EquipmentManager))]
     public sealed class CharacterController : MonoBehaviour
     {
+        [Header("Identity")]
         [SerializeField] private string characterName = "Hero";
         [SerializeField] private IconData selectedIcon;
-        [SerializeField, Min(1)] private int level = 1;
 
+        [Header("Progression")]
+        [SerializeField, Min(1)] private int level = 1;
+        [SerializeField, Min(0)] private long experience;
         [SerializeField] private StatBlock baseStats = new StatBlock
         {
-            STR = 5, DEX = 5, VIT = 5, INT = 5, SPR = 5
+            STR = 5f, DEX = 5f, VIT = 5f, INT = 5f, SPR = 5f
         };
 
+        [Header("Loadout")]
+        [SerializeField, Min(1)] private int skillSlotCount = 4;
         [SerializeField, Min(0.1f)] private float unarmedRange = 1.5f;
         [SerializeField, Min(0.1f)] private float moveSpeed = 2f;
-        [SerializeField, Min(1)] private int skillSlotCount = 4;
 
-        private SkillData[] skills;
-        private readonly Dictionary<EquipmentSlot, EquipmentInstance> gear =
-            new Dictionary<EquipmentSlot, EquipmentInstance>();
-
-        // EquipmentInstance is a runtime item, not its shared EquipmentData asset.
-        private static readonly Dictionary<EquipmentInstance, CharacterController> owners =
-            new Dictionary<EquipmentInstance, CharacterController>();
-
+        private EquipmentManager gear;
+        private SkillData[] slots;
         private StatBlock combatBonus;
-        private float hp;
-        private float mp;
+        private float hp, mp;
         private bool initialized;
+        private bool progressionBusy;
 
         public event Action Changed;
+
         public string CharacterName => characterName;
         public IconData SelectedIcon => selectedIcon;
         public int Level => level;
-        public float MoveSpeed => moveSpeed;
-        public int SkillSlotCount { get { EnsureInitialized(); return skills.Length; } }
+        public long Experience => experience;
+        public long ExperienceToLevel => 50L * Math.Max(1, level);
+        public float MoveSpeed => Mathf.Max(0.1f, moveSpeed);
 
-        public StatBlock Stats
+        private static EconomyManager Wallet =>
+            GameManager.Instance != null ? GameManager.Instance.Economy : null;
+
+        private EquipmentManager Gear
         {
             get
             {
-                StatBlock result = baseStats + combatBonus;
-                foreach (var item in gear.Values)
-                    result += item.GetStats();
-                return result;
+                if (gear != null) return gear;
+                gear = GetComponent<EquipmentManager>();
+                if (gear == null)
+                    throw new MissingComponentException(
+                        $"{name}: add EquipmentManager to this existing hero prefab.");
+                gear.Changed += OnEquipmentChanged;
+                return gear;
             }
         }
 
-        public float MaxHP => Mathf.Max(1f, 50f + Stats.VIT * 10f);
-        public float MaxMP => Mathf.Max(0f, 10f + Stats.INT * 5f);
+        // Temporary buffs affect combat but do not redefine the character's build.
+        public StatBlock BuildStats => baseStats + Gear.TotalStats();
+        public StatBlock Stats => BuildStats + combatBonus;
+        public float AttackRange => Gear.ResolveAttackRange(unarmedRange);
+        public float MaxHP => Mathf.Max(1f, 50f + 10f * Stats.VIT);
+        public float MaxMP => Mathf.Max(0f, 10f + 5f * Stats.INT);
         public float MPRegenPerSecond => Mathf.Max(0f, Stats.SPR * 0.2f);
-        public float HP { get { EnsureInitialized(); return Mathf.Min(hp, MaxHP); } }
-        public float MP { get { EnsureInitialized(); return Mathf.Min(mp, MaxMP); } }
+
+        public float HP { get { Initialize(); return Mathf.Clamp(hp, 0f, MaxHP); } }
+        public float MP { get { Initialize(); return Mathf.Clamp(mp, 0f, MaxMP); } }
         public bool IsAlive => HP > 0f;
+        public int SkillSlotCount { get { Initialize(); return slots.Length; } }
 
-        public float AttackRange
-        {
-            get
-            {
-                float range = unarmedRange;
-                float bonus = 0f;
-                foreach (var pair in gear)
-                {
-                    EquipmentData item = pair.Value.data;
-                    if (pair.Key == EquipmentSlot.Weapon && item.overridesBaseAttackRange)
-                        range = item.baseAttackRange;
-                    bonus += item.additiveAttackRange;
-                }
-                return Mathf.Max(0.1f, range + bonus);
-            }
-        }
+        private void Awake() => Initialize();
 
-        private void Awake() => EnsureInitialized();
-
-        private void EnsureInitialized()
+        private void Initialize()
         {
             if (initialized) return;
-            skills = new SkillData[Mathf.Max(1, skillSlotCount)];
+            level = Math.Max(1, level);
+            experience = Math.Max(0L, experience);
+            slots = new SkillData[Mathf.Max(1, skillSlotCount)];
             hp = MaxHP;
             mp = MaxMP;
             initialized = true;
         }
 
-        private static EconomyManager Economy =>
-            GameManager.Instance != null ? GameManager.Instance.Economy : null;
+        private void OnDestroy()
+        {
+            if (gear != null) gear.Changed -= OnEquipmentChanged;
+        }
+
+        private void OnEquipmentChanged()
+        {
+            Initialize();
+            ClampVitals();
+            Changed?.Invoke();
+        }
+
+        private void ClampVitals()
+        {
+            hp = Mathf.Clamp(hp, 0f, MaxHP);
+            mp = Mathf.Clamp(mp, 0f, MaxMP);
+        }
 
         public void AssignIcon(IconData icon)
         {
@@ -96,94 +108,159 @@ namespace TypingHero
             Changed?.Invoke();
         }
 
+        public EquipmentInstance GetEquipment(EquipmentSlot slot) => Gear.GetEquipment(slot);
+        public bool TryEquip(EquipmentInstance item) => Gear.TryEquip(item);
+        public bool TryUnequip(EquipmentSlot slot) => Gear.TryUnequip(slot);
+        public static bool IsEquipped(EquipmentInstance item) => EquipmentManager.IsEquipped(item);
+
         public SkillData GetSkill(int slot)
         {
-            EnsureInitialized();
-            return slot >= 0 && slot < skills.Length ? skills[slot] : null;
+            Initialize();
+            return slot >= 0 && slot < slots.Length ? slots[slot] : null;
         }
 
         public bool TrySetSkill(int slot, SkillData skill)
         {
-            EnsureInitialized();
-            if (slot < 0 || slot >= skills.Length) return false;
-            if (skills[slot] == skill) return true;
+            Initialize();
+            if (slot < 0 || slot >= slots.Length) return false;
+            if (slots[slot] == skill) return true;
 
-            if (skill != null)
-            {
-                if (Economy == null || !Economy.HasSkill(skill)) return false;
-                if (Array.IndexOf(skills, skill) >= 0) return false;
-            }
+            if (skill != null &&
+                (Wallet == null || !Wallet.HasSkill(skill) || Array.IndexOf(slots, skill) >= 0))
+                return false;
 
-            skills[slot] = skill; // null clears the slot
+            slots[slot] = skill;
             Changed?.Invoke();
             return true;
         }
 
         public float SkillPower(int slot)
         {
-            SkillData skill = GetSkill(slot);
+            var skill = GetSkill(slot);
             return skill != null ? skill.EvaluatePower(Stats) : 0f;
         }
 
         public float SkillRange(int slot)
         {
-            SkillData skill = GetSkill(slot);
+            var skill = GetSkill(slot);
             return skill != null ? skill.ResolveRange(AttackRange) : 0f;
         }
 
-        public EquipmentInstance GetEquipment(EquipmentSlot slot) =>
-            gear.TryGetValue(slot, out var item) ? item : null;
-
-        public bool TryEquip(EquipmentInstance item)
+        // Independent affinities, not classes. Only equipped skills contribute.
+        // A healing skill that scales with INT therefore gains healing affinity
+        // as INT increases; a mixed build may score highly in multiple roles.
+        public RoleProfile Role
         {
-            EnsureInitialized();
-            if (item == null || item.data == null || Economy == null) return false;
-            if (owners.TryGetValue(item, out var owner) && owner != null && owner != this)
-                return false;
-
-            bool owned = false;
-            foreach (var candidate in Economy.Equipment)
-                if (ReferenceEquals(candidate, item)) { owned = true; break; }
-            if (!owned) return false;
-
-            EquipmentSlot slot = item.data.slot;
-            if (gear.TryGetValue(slot, out var old))
+            get
             {
-                if (ReferenceEquals(old, item)) return true;
-                owners.Remove(old);
+                Initialize();
+                StatBlock stats = BuildStats;
+                float physical = 0, magic = 0, healing = 0, defense = 0, support = 0;
+
+                foreach (var skill in slots)
+                {
+                    if (skill == null) continue;
+                    float output = skill.EvaluatePower(stats);
+                    float interval = Mathf.Max(0.05f, skill.cooldownSeconds);
+                    float uptime = Mathf.Clamp01(skill.durationSeconds / interval);
+
+                    switch (skill.skillType)
+                    {
+                        case SkillType.Physical: physical += output / interval; break;
+                        case SkillType.Magic:    magic += output / interval; break;
+                        case SkillType.Healing:  healing += output / interval; break;
+                        case SkillType.Shield:   defense += output * uptime; break;
+                        case SkillType.Taunt:
+                            defense += (1f + Mathf.Max(0f, stats.VIT)) * uptime;
+                            break;
+                        case SkillType.Buff:
+                            StatBlock b = skill.buffStats;
+                            support += uptime * (Mathf.Abs(b.STR) + Mathf.Abs(b.DEX) +
+                                Mathf.Abs(b.VIT) + Mathf.Abs(b.INT) + Mathf.Abs(b.SPR));
+                            break;
+                    }
+                }
+                return new RoleProfile(physical, magic, healing, defense, support);
+            }
+        }
+
+        public void GrantExperience(int amount)
+        {
+            if (amount <= 0) return;
+            Initialize();
+            experience = Math.Min(experience, long.MaxValue - amount) + amount;
+            Changed?.Invoke();
+        }
+
+        public bool TryUsePotion(EconomyManager wallet, int potency)
+        {
+            Initialize();
+            if (progressionBusy || wallet == null || wallet != Wallet ||
+                potency <= 0 || experience > long.MaxValue - potency) return false;
+
+            progressionBusy = true;
+            try
+            {
+                if (!wallet.TryConsumePotion(potency, out int gained)) return false;
+                GrantExperience(gained);
+                return true;
+            }
+            finally { progressionBusy = false; }
+        }
+
+        // Personal XP comes from potions or direct participant rewards.
+        public bool TryLevelWithExperience(StatType chosen)
+        {
+            Initialize();
+            long price = ExperienceToLevel;
+            if (!CanLevel(chosen) || experience < price) return false;
+
+            progressionBusy = true;
+            try
+            {
+                experience -= price;
+                ApplyLevel(chosen);
+                return true;
+            }
+            finally { progressionBusy = false; }
+        }
+
+        // Wallet XP comes from activity exchange or wallet-currency dungeon rewards.
+        // CurrencyAmount uses int; split very large prices without narrowing the cost.
+        public bool TryLevelUp(StatType chosen)
+        {
+            Initialize();
+            var wallet = Wallet;
+            long price = ExperienceToLevel;
+            if (!CanLevel(chosen) || wallet == null ||
+                wallet.Balance(CurrencyType.Exp) < price) return false;
+
+            int count = (int)((price - 1) / int.MaxValue + 1);
+            var costs = new CurrencyAmount[count];
+            long remaining = price;
+            for (int i = 0; i < count; i++)
+            {
+                int amount = (int)Math.Min(remaining, int.MaxValue);
+                costs[i] = new CurrencyAmount(CurrencyType.Exp, amount);
+                remaining -= amount;
             }
 
-            gear[slot] = item;
-            owners[item] = this;
-            ClampVitals();
-            Changed?.Invoke();
-            return true;
-        }
-
-        public bool TryUnequip(EquipmentSlot slot)
-        {
-            if (!gear.TryGetValue(slot, out var item)) return false;
-            gear.Remove(slot);
-            owners.Remove(item);
-            ClampVitals();
-            Changed?.Invoke();
-            return true;
-        }
-
-        public bool TryLevelUp(StatType chosenStat)
-        {
-            EnsureInitialized();
-            if (Economy == null || level < 1 || level == int.MaxValue) return false;
-            if (!Enum.IsDefined(typeof(StatType), chosenStat)) return false;
-
-            if (!Economy.TrySpend(new CurrencyAmount
+            progressionBusy = true;
+            try
             {
-                type = CurrencyType.LevelUpMaterials,
-                amount = level
-            })) return false;
+                if (!wallet.TrySpend(costs)) return false;
+                ApplyLevel(chosen);
+                return true;
+            }
+            finally { progressionBusy = false; }
+        }
 
-            level++;
-            switch (chosenStat)
+        private bool CanLevel(StatType stat) =>
+            !progressionBusy && level < int.MaxValue && (uint)stat <= (uint)StatType.SPR;
+
+        private void ApplyLevel(StatType stat)
+        {
+            switch (stat)
             {
                 case StatType.STR: baseStats.STR++; break;
                 case StatType.DEX: baseStats.DEX++; break;
@@ -191,28 +268,28 @@ namespace TypingHero
                 case StatType.INT: baseStats.INT++; break;
                 case StatType.SPR: baseStats.SPR++; break;
             }
-            Changed?.Invoke();
-            return true;
-        }
-
-        // CombatEngine supplies the sum of currently active buffs.
-        public void SetCombatBonus(StatBlock total)
-        {
-            EnsureInitialized();
-            combatBonus = total;
-            ClampVitals();
+            level++;
             Changed?.Invoke();
         }
 
         public void ResetForBattle()
         {
-            EnsureInitialized();
-            combatBonus = default(StatBlock);
+            Initialize();
+            combatBonus = default;
             hp = MaxHP;
             mp = MaxMP;
             Changed?.Invoke();
         }
 
+        public void SetCombatBonus(StatBlock bonus)
+        {
+            Initialize();
+            combatBonus = bonus;
+            ClampVitals();
+            Changed?.Invoke();
+        }
+
+        // CombatEngine passes damage after defense and shield absorption.
         public void TakeDamage(float finalDamage)
         {
             if (!(finalDamage > 0f) || !IsAlive) return;
@@ -236,23 +313,13 @@ namespace TypingHero
             return true;
         }
 
-        public void RegenerateMana(float elapsedSeconds)
+        public void RegenerateMana(float seconds)
         {
-            if (!(elapsedSeconds > 0f) || !IsAlive || MP >= MaxMP) return;
-            mp = Mathf.Min(MaxMP, MP + MPRegenPerSecond * elapsedSeconds);
+            if (!(seconds > 0f) || !IsAlive || MP >= MaxMP) return;
+            float next = Mathf.Min(MaxMP, MP + MPRegenPerSecond * seconds);
+            if (next <= MP) return;
+            mp = next;
             Changed?.Invoke();
-        }
-
-        private void ClampVitals()
-        {
-            hp = Mathf.Clamp(hp, 0f, MaxHP);
-            mp = Mathf.Clamp(mp, 0f, MaxMP);
-        }
-
-        private void OnDestroy()
-        {
-            foreach (var item in gear.Values)
-                owners.Remove(item);
         }
     }
 }

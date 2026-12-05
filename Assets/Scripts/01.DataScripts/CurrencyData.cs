@@ -1,4 +1,3 @@
-using System;
 using UnityEngine;
 
 namespace TypingHero
@@ -9,12 +8,5 @@ namespace TypingHero
         public CurrencyType type;
         public string displayName;
         public Sprite icon;
-    }
-
-    [Serializable]
-    public struct CurrencyAmount
-    {
-        public CurrencyType type;
-        [Min(0)] public int amount;
     }
 }

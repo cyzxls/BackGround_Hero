@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 #if UNITY_ANDROID && !UNITY_EDITOR
@@ -15,10 +16,8 @@ namespace TypingHero
         public event Action<int> Typed;
         public event Action<int> Stepped;
 
-#if UNITY_STANDALONE || UNITY_EDITOR
-        // Game-window input only. Count physical presses, not key-repeat events.
-        private readonly System.Collections.Generic.HashSet<KeyCode> held =
-            new System.Collections.Generic.HashSet<KeyCode>();
+#if UNITY_EDITOR || UNITY_STANDALONE
+        private readonly HashSet<KeyCode> held = new HashSet<KeyCode>();
 
         private void OnGUI()
         {
@@ -31,17 +30,17 @@ namespace TypingHero
                 return;
             }
 
-            if (e.type != EventType.KeyDown || !held.Add(e.keyCode)) return;
-            if (e.control || e.command || e.alt) return;
+            if (e.type != EventType.KeyDown || !held.Add(e.keyCode) ||
+                e.control || e.command || e.alt) return;
 
-            int k = (int)e.keyCode;
-            bool typingKey =
-                (k >= (int)KeyCode.A && k <= (int)KeyCode.Z) ||
-                (k >= (int)KeyCode.Alpha0 && k <= (int)KeyCode.Alpha9) ||
-                (k >= (int)KeyCode.Keypad0 && k <= (int)KeyCode.KeypadEquals) ||
-                (k >= 32 && k <= 64) || (k >= 91 && k <= 96);
+            int key = (int)e.keyCode;
+            bool letter = key >= (int)KeyCode.A && key <= (int)KeyCode.Z;
+            bool digit = key >= (int)KeyCode.Alpha0 && key <= (int)KeyCode.Alpha9;
+            bool keypad = key >= (int)KeyCode.Keypad0 && key <= (int)KeyCode.KeypadEquals;
+            bool printable = e.character != '\0' && !char.IsControl(e.character);
 
-            if (typingKey) Typed?.Invoke(1);
+            if (letter || digit || keypad || printable || e.keyCode == KeyCode.Space)
+                Typed?.Invoke(1);
         }
 
         private void OnApplicationFocus(bool focused)
@@ -52,107 +51,131 @@ namespace TypingHero
         private void OnDisable() => held.Clear();
 
 #elif UNITY_ANDROID || UNITY_IOS
-        private bool paused;
-        private bool running;
+        private bool paused, running, attempted;
         private long credited;
+        private float nextPoll;
 
 #if UNITY_ANDROID
-        private const string ActivityPermission =
-            "android.permission.ACTIVITY_RECOGNITION";
-
+        private const string ActivityPermission = "android.permission.ACTIVITY_RECOGNITION";
         private AndroidJavaClass bridge;
         private bool requested;
 
-        private bool NeedsPermission()
+        private bool PermissionReady()
         {
             using (var version = new AndroidJavaClass("android.os.Build$VERSION"))
-                return version.GetStatic<int>("SDK_INT") >= 29 &&
-                    !Permission.HasUserAuthorizedPermission(ActivityPermission);
-        }
-#else
-        [DllImport("__Internal")] private static extern bool TH_StartSteps();
-        [DllImport("__Internal")] private static extern long TH_ReadSteps();
-        [DllImport("__Internal")] private static extern void TH_StopSteps();
-#endif
+            {
+                if (version.GetStatic<int>("SDK_INT") < 29 ||
+                    Permission.HasUserAuthorizedPermission(ActivityPermission)) return true;
+            }
 
-        private bool attempted;
+            if (!requested)
+            {
+                requested = true;
+                Permission.RequestUserPermission(ActivityPermission);
+            }
+            return false;
+        }
+
+        private bool StartNative()
+        {
+            if (bridge == null) bridge = new AndroidJavaClass("com.typinghero.StepBridge");
+            using (var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+            using (var activity = player.GetStatic<AndroidJavaObject>("currentActivity"))
+                return activity != null && bridge.CallStatic<bool>("start", activity);
+        }
+
+        private long ReadNative() => bridge.CallStatic<long>("read");
+        private void StopNative() => bridge.CallStatic("stop");
+        private void OnDestroy() => bridge?.Dispose();
+#else
+        [DllImport("__Internal", EntryPoint = "TH_StartSteps")]
+        [return: MarshalAs(UnmanagedType.I1)]
+        private static extern bool StartNative();
+
+        [DllImport("__Internal", EntryPoint = "TH_ReadSteps")]
+        private static extern long ReadNative();
+
+        [DllImport("__Internal", EntryPoint = "TH_StopSteps")]
+        private static extern void StopNative();
+#endif
 
         private void Update()
         {
-            if (paused) return;
+            if (paused || Time.unscaledTime < nextPoll) return;
+            nextPoll = Time.unscaledTime + 0.5f;
 
-            if (!running)
+            try
             {
-                if (attempted) return;
-#if UNITY_ANDROID
-                if (NeedsPermission())
+                if (!running)
                 {
-                    if (!requested)
+                    if (attempted) return;
+#if UNITY_ANDROID
+                    if (!PermissionReady()) return;
+#endif
+                    attempted = true;
+                    running = StartNative();
+                    if (!running)
                     {
-                        requested = true;
-                        Permission.RequestUserPermission(ActivityPermission);
+                        Debug.LogWarning("Step counter unavailable on this device.", this);
+                        return;
                     }
-                    return;
+                    credited = 0;
                 }
 
-                attempted = true;
-                if (bridge == null)
-                    bridge = new AndroidJavaClass("com.typinghero.StepBridge");
-
-                using (var unity = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
-                using (var activity = unity.GetStatic<AndroidJavaObject>("currentActivity"))
-                    running = bridge.CallStatic<bool>("start", activity);
-#else
-                attempted = true;
-                running = TH_StartSteps();
-#endif
-                credited = 0;
+                Collect();
             }
-
-            if (running) Collect();
+            catch (Exception error)
+            {
+                StopTracking(false);
+                attempted = true;
+                Debug.LogError("Step tracking failed: " + error.Message, this);
+            }
         }
 
         private void Collect()
         {
-#if UNITY_ANDROID
-            long total = bridge.CallStatic<long>("read");
-#else
-            long total = TH_ReadSteps();
-#endif
+            long total = ReadNative();
             if (total <= credited) return;
+
             int delta = (int)Math.Min(total - credited, int.MaxValue);
             credited += delta;
             Stepped?.Invoke(delta);
         }
 
-        private void StopTracking()
+        private void StopTracking(bool collectLast)
         {
-            if (running)
-            {
-                Collect();
-#if UNITY_ANDROID
-                bridge.CallStatic("stop");
-#else
-                TH_StopSteps();
-#endif
-            }
-
+            if (!running) return;
             running = false;
+
+            try
+            {
+                if (collectLast) Collect();
+            }
+            finally
+            {
+                try { StopNative(); }
+                finally { credited = 0; }
+            }
+        }
+
+        private void Suspend()
+        {
+            try { StopTracking(true); }
+            catch (Exception error)
+            {
+                Debug.LogWarning("Could not finish step tracking: " + error.Message, this);
+            }
             attempted = false;
-            credited = 0;
+            nextPoll = 0;
         }
 
         private void OnApplicationPause(bool value)
         {
             paused = value;
-            if (value) StopTracking();
+            if (value) Suspend();
         }
 
-        private void OnDisable() => StopTracking();
-
-#if UNITY_ANDROID
-        private void OnDestroy() => bridge?.Dispose();
-#endif
+        private void OnDisable() => Suspend();
 #endif
     }
 }

@@ -1,0 +1,80 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 59bcfe7705ccc1d43aca7697dcc34556, type: 3}
+  m_Name: Economy
+  m_EditorClassIdentifier: Assembly-CSharp::TypingHero.EconomyCatalog
+  activityExchange:
+  - output: 0
+    activityCost: 1
+    outputAmount: 5
+  - output: 1
+    activityCost: 20
+    outputAmount: 1
+  - output: 2
+    activityCost: 10
+    outputAmount: 25
+  - output: 3
+    activityCost: 8
+    outputAmount: 1
+  powderShop:
+  - equipment: {fileID: 11400000, guid: d7295140d83d8564a94d212c212a6515, type: 2}
+    dustPrice: 8
+  - equipment: {fileID: 11400000, guid: 7699dbd011de8bf4b84a2bb22a962e61, type: 2}
+    dustPrice: 16
+  - equipment: {fileID: 11400000, guid: 38367a7f754100047867ea22a6e793d9, type: 2}
+    dustPrice: 24
+  - equipment: {fileID: 11400000, guid: d3dbadb6521ff0a4fa0688b38c33d3a1, type: 2}
+    dustPrice: 32
+  - equipment: {fileID: 11400000, guid: 9f419f29f7a29214790fceb2f10cb264, type: 2}
+    dustPrice: 40
+  goldShop:
+  - product: 0
+    goldPrice: 100
+    equipmentBoxPool:
+    - {fileID: 11400000, guid: d7295140d83d8564a94d212c212a6515, type: 2}
+    - {fileID: 11400000, guid: 7699dbd011de8bf4b84a2bb22a962e61, type: 2}
+    - {fileID: 11400000, guid: 38367a7f754100047867ea22a6e793d9, type: 2}
+    - {fileID: 11400000, guid: d3dbadb6521ff0a4fa0688b38c33d3a1, type: 2}
+    - {fileID: 11400000, guid: 9f419f29f7a29214790fceb2f10cb264, type: 2}
+    skillBoxPool: []
+    potionExperience: 0
+  - product: 1
+    goldPrice: 150
+    equipmentBoxPool: []
+    skillBoxPool:
+    - {fileID: 11400000, guid: f7948f006e6756f439a50c03117aa987, type: 2}
+    - {fileID: 11400000, guid: 194c361b47f1faf46bf55a9c0fcdfbc6, type: 2}
+    - {fileID: 11400000, guid: 1f2077c79e7d7bd4891c6acb32b7e903, type: 2}
+    - {fileID: 11400000, guid: dd606cb913392db408fbe3c2944a9d22, type: 2}
+    - {fileID: 11400000, guid: 4da70f9a24c6bd24084bfadb659bbf10, type: 2}
+    - {fileID: 11400000, guid: f3d5959acea37cb4cbb74f7809f6193d, type: 2}
+    - {fileID: 11400000, guid: 30846a65c07f15142ad4040a49f8dc4a, type: 2}
+    - {fileID: 11400000, guid: c6c0487290dfb2947a9f3a4cf9fdde6e, type: 2}
+    - {fileID: 11400000, guid: eddd1f8978ca6f14ea3da5e2d4e1ed16, type: 2}
+    - {fileID: 11400000, guid: 353d9c3d1aa435c418c68c72a3cbe990, type: 2}
+    - {fileID: 11400000, guid: 6333ed2f2c71f7c4f8cc53e437f093ed, type: 2}
+    - {fileID: 11400000, guid: dcfb8d0e39534114793b5a0f38484b89, type: 2}
+    - {fileID: 11400000, guid: 3baeabce203ee38488baa86de37f9553, type: 2}
+    - {fileID: 11400000, guid: 87a6953ad32f5704b98e37109679367d, type: 2}
+    - {fileID: 11400000, guid: 1451f19c717d8274ca11209e13bd8f65, type: 2}
+    - {fileID: 11400000, guid: dfd6697e873131f46ad73a5051bfb343, type: 2}
+    - {fileID: 11400000, guid: f8cae493db9d0ad499a23cbb4b91fd52, type: 2}
+    - {fileID: 11400000, guid: 32066dca268a2f84ab465fac93a2c030, type: 2}
+    - {fileID: 11400000, guid: 320bf975ab58f19448a5f375401c9ba7, type: 2}
+    - {fileID: 11400000, guid: cbc812a5166da9f469df2a907165bdc5, type: 2}
+    - {fileID: 11400000, guid: ce531827e123e274697ed6e4bf9f4dd4, type: 2}
+    potionExperience: 0
+  - product: 2
+    goldPrice: 60
+    equipmentBoxPool: []
+    skillBoxPool: []
+    potionExperience: 50

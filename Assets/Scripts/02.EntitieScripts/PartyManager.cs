@@ -7,24 +7,31 @@ namespace TypingHero
     [DisallowMultipleComponent]
     public sealed class PartyManager : MonoBehaviour
     {
-        public const int MaxMembers = 4;
+        public const int MaxMembers = GameLimits.MaxPartyMembers;
 
         [SerializeField] private CharacterController[] startingParty =
-            new CharacterController[0];
+            Array.Empty<CharacterController>();
 
         private readonly List<CharacterController> members =
             new List<CharacterController>(MaxMembers);
 
         private bool initialized;
+
         public event Action Changed;
 
-        private void Awake() => EnsureInitialized();
+        public int Count
+        {
+            get { Prepare(); return members.Count; }
+        }
 
-        private void EnsureInitialized()
+        private void Awake() => Prepare();
+
+        private void Prepare()
         {
             if (!initialized)
             {
                 initialized = true;
+
                 if (startingParty != null)
                     foreach (var hero in startingParty)
                     {
@@ -33,57 +40,70 @@ namespace TypingHero
                             members.Add(hero);
                     }
             }
-            members.RemoveAll(hero => hero == null);
+
+            members.RemoveAll(IsDestroyed);
         }
 
-        public int Count
-        {
-            get { EnsureInitialized(); return members.Count; }
-        }
+        private static bool IsDestroyed(CharacterController hero) => hero == null;
+
+        private bool ValidIndex(int index) => index >= 0 && index < members.Count;
 
         public CharacterController GetMember(int index)
         {
-            EnsureInitialized();
-            return index >= 0 && index < members.Count ? members[index] : null;
+            Prepare();
+            return ValidIndex(index) ? members[index] : null;
         }
 
         public bool TryAdd(CharacterController hero)
         {
-            EnsureInitialized();
+            Prepare();
             if (hero == null || members.Count >= MaxMembers || members.Contains(hero))
                 return false;
 
             members.Add(hero);
-            Changed?.Invoke();
-            return true;
+            return Commit();
         }
 
         public bool TryRemove(CharacterController hero)
         {
-            EnsureInitialized();
-            if (!members.Remove(hero)) return false;
-            Changed?.Invoke();
-            return true;
+            Prepare();
+            if (hero == null || !members.Remove(hero)) return false;
+            return Commit();
+        }
+
+        public bool TryReplace(int index, CharacterController incoming)
+        {
+            Prepare();
+            if (!ValidIndex(index) || incoming == null) return false;
+            if (members[index] == incoming) return true;
+            if (members.Contains(incoming)) return false;
+
+            members[index] = incoming;
+            return Commit();
         }
 
         public bool TrySwap(int first, int second)
         {
-            EnsureInitialized();
-            if (first < 0 || second < 0 ||
-                first >= members.Count || second >= members.Count) return false;
+            Prepare();
+            if (!ValidIndex(first) || !ValidIndex(second)) return false;
             if (first == second) return true;
 
-            var temp = members[first];
+            var previous = members[first];
             members[first] = members[second];
-            members[second] = temp;
-            Changed?.Invoke();
-            return true;
+            members[second] = previous;
+            return Commit();
         }
 
         public CharacterController[] Snapshot()
         {
-            EnsureInitialized();
+            Prepare();
             return members.ToArray();
+        }
+
+        private bool Commit()
+        {
+            Changed?.Invoke();
+            return true;
         }
     }
 }

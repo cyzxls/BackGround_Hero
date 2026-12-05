@@ -1,5 +1,5 @@
-using System;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace TypingHero
 {
@@ -9,44 +9,31 @@ namespace TypingHero
         public string id;
         public string displayName;
         public Sprite icon;
-        public EquipmentSlot slot;
 
-        [Header("Stats")]
+        [FormerlySerializedAs("slot")]
+        [SerializeField] private EquipmentSlot primarySlot = EquipmentSlot.MainHand;
+        [SerializeField] private bool twoHanded;
+
         public StatBlock baseStats;
         public StatBlock statsPerUpgrade;
-
-        [Header("Attack Range")]
         public bool overridesBaseAttackRange;
-        [Min(0f)] public float baseAttackRange = 1.5f;
+        [Min(0.1f)] public float baseAttackRange = 1.5f;
         public float additiveAttackRange;
 
-        [Header("Upgrade")]
         [Min(0)] public int maxUpgradeLevel = 20;
         [Min(1)] public int baseUpgradeMaterialCost = 5;
-    }
+        [Min(1)] public int baseDustYield = 1;
+        [Min(0)] public int dustPerUpgrade = 1;
 
-    [Serializable]
-    public sealed class EquipmentInstance
-    {
-        public EquipmentData data;
-        [Min(0)] public int upgradeLevel;
+        public EquipmentSlot slot => primarySlot;
+        public bool UsesBothHands => primarySlot == EquipmentSlot.MainHand && twoHanded;
 
-        public StatBlock GetStats()
+        public bool Occupies(EquipmentSlot candidate) =>
+            candidate == primarySlot || (UsesBothHands && candidate == EquipmentSlot.OffHand);
+
+        private void OnValidate()
         {
-            if (data == null)
-                return default(StatBlock);
-
-            int level = Mathf.Clamp(upgradeLevel, 0, data.maxUpgradeLevel);
-            StatBlock step = data.statsPerUpgrade;
-
-            return data.baseStats + new StatBlock
-            {
-                STR = step.STR * level,
-                DEX = step.DEX * level,
-                VIT = step.VIT * level,
-                INT = step.INT * level,
-                SPR = step.SPR * level
-            };
+            if (primarySlot != EquipmentSlot.MainHand) twoHanded = false;
         }
     }
 }

@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 09f01f49b18290f4e9a45d37ae8dd786, type: 3}
+  m_Name: Dungeon_Equipment_1
+  m_EditorClassIdentifier: Assembly-CSharp::TypingHero.DungeonData
+  id: Equipment_1
+  displayName: Equipment Dungeon 1
+  icon: {fileID: 0}
+  type: 0
+  tier: 1
+  entryCosts: []
+  waves:
+  - enemies:
+    - displayName: Stage 1 Guardian
+      icon: {fileID: 0}
+      stats:
+        STR: 4
+        DEX: 2
+        VIT: 6
+        INT: 1
+        SPR: 1
+      attackRange: 1.5
+      attackInterval: 1
+      moveSpeed: 2
+      skills: []
+  currencyRewards:
+  - type: 3
+    amount: 2
+  equipmentDrops:
+  - equipment: {fileID: 11400000, guid: d7295140d83d8564a94d212c212a6515, type: 2}
+    chance: 0.4
+  skillDrops: []
+  experienceReward: 0
