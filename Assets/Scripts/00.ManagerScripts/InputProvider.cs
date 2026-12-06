@@ -1,3 +1,4 @@
+
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -16,41 +17,86 @@ namespace TypingHero
         public event Action<int> Typed;
         public event Action<int> Stepped;
 
+        // Windows Editor와 Player의 직렬화 레이아웃 통일
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
-        [UnityEngine.SerializeField] private bool backgroundTypingEnabled;
+
+        // 직렬화하지 않음. Windows Player에서 기본 활성화
+        [System.NonSerialized]
+        private bool backgroundTypingEnabled = true;
+
         private readonly bool[] wasDown = new bool[256];
         private bool primed;
 
         [System.Runtime.InteropServices.DllImport("user32.dll")]
         private static extern short GetAsyncKeyState(int key);
 
+        private void Awake()
+        {
+            // 창이 비활성화되어도 Unity 실행 유지
+            Application.runInBackground = true;
+            backgroundTypingEnabled = true;
+            primed = false;
+        }
+
         public void SetBackgroundTyping(bool enabled)
         {
             backgroundTypingEnabled = enabled;
             primed = false;
+            Array.Clear(wasDown, 0, wasDown.Length);
         }
 
         private void Update()
         {
-            if (!backgroundTypingEnabled) return;
+            if (!backgroundTypingEnabled)
+                return;
+
             int count = 0;
+
+            // Ctrl, Alt, Windows 키 조합은 제외
+            bool modifierPressed =
+                (GetAsyncKeyState(0x11) & 0x8000) != 0 ||
+                (GetAsyncKeyState(0x12) & 0x8000) != 0 ||
+                (GetAsyncKeyState(0x5B) & 0x8000) != 0 ||
+                (GetAsyncKeyState(0x5C) & 0x8000) != 0;
+
+            // Space, 숫자, 영문 키
             for (int key = 0x20; key <= 0x5A; key++)
             {
-                if (key != 0x20 && !(key >= 0x30 && key <= 0x39) && key < 0x41)
+                bool validKey =
+                    key == 0x20 ||
+                    (key >= 0x30 && key <= 0x39) ||
+                    (key >= 0x41 && key <= 0x5A);
+
+                if (!validKey)
                     continue;
 
                 bool down = (GetAsyncKeyState(key) & 0x8000) != 0;
-                if (primed && down && !wasDown[key]) count++;
+
+                // 새롭게 눌린 순간만 집계
+                if (primed && down && !wasDown[key] && !modifierPressed)
+                {
+                    count++;
+                }
+
                 wasDown[key] = down;
             }
 
             primed = true;
-            if (count > 0) Typed?.Invoke(count);
+
+            if (count > 0)
+            {
+                Typed?.Invoke(count);
+            }
         }
 
-        private void OnDisable() => primed = false;
+        private void OnDisable()
+        {
+            primed = false;
+            Array.Clear(wasDown, 0, wasDown.Length);
+        }
 
 #elif UNITY_EDITOR || UNITY_STANDALONE
+
         private readonly HashSet<KeyCode> held = new HashSet<KeyCode>();
 
         private void OnGUI()
@@ -68,6 +114,7 @@ namespace TypingHero
                 e.control || e.command || e.alt) return;
 
             int key = (int)e.keyCode;
+
             bool letter = key >= (int)KeyCode.A && key <= (int)KeyCode.Z;
             bool digit = key >= (int)KeyCode.Alpha0 && key <= (int)KeyCode.Alpha9;
             bool keypad = key >= (int)KeyCode.Keypad0 && key <= (int)KeyCode.KeypadEquals;
@@ -85,6 +132,7 @@ namespace TypingHero
         private void OnDisable() => held.Clear();
 
 #elif UNITY_ANDROID || UNITY_IOS
+
         private bool paused, running, attempted;
         private long credited;
         private float nextPoll;
@@ -121,6 +169,7 @@ namespace TypingHero
         private long ReadNative() => bridge.CallStatic<long>("read");
         private void StopNative() => bridge.CallStatic("stop");
         private void OnDestroy() => bridge?.Dispose();
+
 #else
         [DllImport("__Internal", EntryPoint = "TH_StartSteps")]
         [return: MarshalAs(UnmanagedType.I1)]
@@ -210,6 +259,7 @@ namespace TypingHero
         }
 
         private void OnDisable() => Suspend();
+
 #endif
     }
 }
