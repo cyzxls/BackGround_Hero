@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
+using UnityEngine.UI;
 
 namespace TypingHero
 {
@@ -19,8 +21,8 @@ namespace TypingHero
         [SerializeField] private CharacterController[] roster;
 
         [Header("UGUI")]
-        [SerializeField] private Text summary;
-        [SerializeField] private Text feedback;
+        [SerializeField] private TMP_Text summary;
+        [SerializeField] private TMP_Text feedback;
         [SerializeField] private Transform content;
         [SerializeField] private Button rowPrefab;
 
@@ -41,7 +43,7 @@ namespace TypingHero
         {
             if (wallet == null || exchange == null || party == null || skills == null ||
                 dungeons == null || summary == null || feedback == null || content == null ||
-                rowPrefab == null || rowPrefab.GetComponentInChildren<Text>(true) == null ||
+                rowPrefab == null || rowPrefab.GetComponentInChildren<TMP_Text>(true) == null ||
                 exchange.GetComponent<EconomyManager>() != wallet)
             {
                 Debug.LogError("ExpansionUI: check scene references and row prefab.", this);
@@ -155,7 +157,7 @@ namespace TypingHero
             if (used == rows.Count) rows.Add(Instantiate(rowPrefab, content));
             Button button = rows[used++];
             button.gameObject.SetActive(true);
-            button.GetComponentInChildren<Text>(true).text = label;
+            button.GetComponentInChildren<TMP_Text>(true).text = label;
             button.onClick.RemoveAllListeners();
             button.interactable = click != null && allowed;
             if (click != null) button.onClick.AddListener(() =>

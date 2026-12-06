@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
+using UnityEngine.UI;
 
 namespace TypingHero
 {
@@ -8,9 +10,9 @@ namespace TypingHero
     {
         [Header("Character")]
         [SerializeField] private PartyManager party;
-        [SerializeField] private Dropdown memberPicker;
+        [SerializeField] private TMP_Dropdown memberPicker;
         [SerializeField] private Image currentIcon;
-        [SerializeField] private Text currentIconName;
+        [SerializeField] private TMP_Text currentIconName;
 
         [Header("Icon palette")]
         [SerializeField] private Transform iconGrid;
@@ -46,7 +48,7 @@ namespace TypingHero
                 button.name = "Pick_" + choice.id;
 
                 Image image = button.transform.Find("Icon")?.GetComponent<Image>();
-                Text label = button.GetComponentInChildren<Text>(true);
+                TMP_Text label = button.GetComponentInChildren<TMP_Text>(true);
 
                 if (image != null)
                 {

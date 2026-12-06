@@ -16,7 +16,41 @@ namespace TypingHero
         public event Action<int> Typed;
         public event Action<int> Stepped;
 
-#if UNITY_EDITOR || UNITY_STANDALONE
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        [UnityEngine.SerializeField] private bool backgroundTypingEnabled;
+        private readonly bool[] wasDown = new bool[256];
+        private bool primed;
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern short GetAsyncKeyState(int key);
+
+        public void SetBackgroundTyping(bool enabled)
+        {
+            backgroundTypingEnabled = enabled;
+            primed = false;
+        }
+
+        private void Update()
+        {
+            if (!backgroundTypingEnabled) return;
+            int count = 0;
+            for (int key = 0x20; key <= 0x5A; key++)
+            {
+                if (key != 0x20 && !(key >= 0x30 && key <= 0x39) && key < 0x41)
+                    continue;
+
+                bool down = (GetAsyncKeyState(key) & 0x8000) != 0;
+                if (primed && down && !wasDown[key]) count++;
+                wasDown[key] = down;
+            }
+
+            primed = true;
+            if (count > 0) Typed?.Invoke(count);
+        }
+
+        private void OnDisable() => primed = false;
+
+#elif UNITY_EDITOR || UNITY_STANDALONE
         private readonly HashSet<KeyCode> held = new HashSet<KeyCode>();
 
         private void OnGUI()
